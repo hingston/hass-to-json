@@ -1,7 +1,6 @@
 import requests
 import json
 import os
-import inquirer
 from urllib.parse import urljoin
 
 # Helper function to create folders
@@ -16,10 +15,13 @@ def validate_url(url):
     return True
 
 # Fetch data from endpoint
-def fetch_endpoint(base_url, headers, endpoint, timeout=10):
+def fetch_endpoint(base_url, headers, endpoint, method="GET", timeout=10):
     url = urljoin(base_url, endpoint)
     try:
-        response = requests.get(url, headers=headers, timeout=timeout)
+        if method == "POST":
+            response = requests.post(url, headers=headers, timeout=timeout)
+        else:
+            response = requests.get(url, headers=headers, timeout=timeout)
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException as e:
@@ -36,8 +38,8 @@ def save_to_json(data, filepath):
 def main():
     create_folders()
 
-    base_url = input("Enter Home Assistant URL (e.g., http://192.168.1.100:8123): ").strip()
-    api_key = input("Enter your Home Assistant Long-Lived Access Token: ").strip()
+    base_url = ""
+    api_key = ""
 
     if not validate_url(base_url) or not api_key:
         print("Error: Valid URL and API key are required.")
@@ -48,31 +50,24 @@ def main():
         "Content-Type": "application/json",
     }
 
+    # Updated endpoints list - removed deprecated error_log and fixed check_config
     endpoints = {
-        "Configuration": "/api/config",
-        "Events": "/api/events",
-        "Services": "/api/services",
-        "States": "/api/states",
-        "Error Log": "/api/error_log",
-        "Check Config": "/api/config/core/check_config",
+        "Configuration": ("/api/config", "GET"),
+        "Events": ("/api/events", "GET"),
+        "Services": ("/api/services", "GET"),
+        "States": ("/api/states", "GET"),
+        "Check Config": ("/api/config/core/check_config", "POST"),
     }
 
-    questions = [
-        inquirer.Checkbox(
-            "endpoints", 
-            message="Select endpoints to fetch data from", 
-            choices=list(endpoints.keys())
-        )
-    ]
-    selected = inquirer.prompt(questions)
+    selected = {"endpoints": list(endpoints.keys())}
 
     if not selected or not selected.get("endpoints"):
         print("No endpoints selected. Exiting.")
         return
 
     for option in selected["endpoints"]:
-        endpoint = endpoints[option]
-        data = fetch_endpoint(base_url, headers, endpoint)
+        endpoint, method = endpoints[option]
+        data = fetch_endpoint(base_url, headers, endpoint, method=method)
         if data is not None:
             filename = f"{option.replace(' ', '_').lower()}.json"
             filepath = os.path.join("data", filename)
